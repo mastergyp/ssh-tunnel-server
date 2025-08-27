@@ -1,0 +1,18 @@
+[package]
+name = "tunnel-client-bin"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "tunnel-client"
+path = "src/main.rs"
+
+[dependencies]
+tunnel-client = { path = "../../crates/client" }
+tunnel-common = { path = "../../crates/common" }
+tokio = { version = "1.0", features = ["full"] }
+tracing-subscriber = "0.3"
+tracing = "0.1"
+clap = { version = "4.0", features = ["derive"] }
+anyhow = "1.0"
+dotenvy = "0.15"
