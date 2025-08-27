@@ -7,36 +7,47 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   build-linux:
     runs-on: ubuntu-latest
     
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     
     - name: Install Rust
-      uses: actions-rs/toolchain@v1
+      uses: dtolnay/rust-toolchain@stable
       with:
         toolchain: stable
-        profile: minimal
-        override: true
+    
+    - name: Rust cache
+      uses: Swatinem/rust-cache@v2
     
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y pkg-config libssl-dev
+        sudo apt-get install -y pkg-config libssl-dev build-essential
     
     - name: Build binaries
       run: |
-        cargo build --release
+        cargo build --release --verbose
     
     - name: Test binaries
       run: |
         ./target/release/tunnel-server --help
         ./target/release/tunnel-client --help
+        ldd ./target/release/tunnel-server || true
+        ldd ./target/release/tunnel-client || true
+    
+    - name: Strip binaries
+      run: |
+        strip target/release/tunnel-server
+        strip target/release/tunnel-client
     
     - name: Upload binaries
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: linux-binaries
         path: |
@@ -48,35 +59,81 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     
     - name: Install Rust
-      uses: actions-rs/toolchain@v1
+      uses: dtolnay/rust-toolchain@stable
       with:
         toolchain: stable
-        target: x86_64-unknown-linux-musl
-        profile: minimal
-        override: true
+        targets: x86_64-unknown-linux-musl
+    
+    - name: Rust cache
+      uses: Swatinem/rust-cache@v2
+      with:
+        key: "musl"
     
     - name: Install musl tools
       run: |
         sudo apt-get update
-        sudo apt-get install -y musl-tools
+        sudo apt-get install -y musl-tools musl-dev
     
     - name: Build static binaries
+      env:
+        RUSTFLAGS: '-C target-feature=+crt-static'
       run: |
-        cargo build --release --target x86_64-unknown-linux-musl
+        cargo build --release --target x86_64-unknown-linux-musl --verbose
     
     - name: Test static binaries
       run: |
         ./target/x86_64-unknown-linux-musl/release/tunnel-server --help
         ./target/x86_64-unknown-linux-musl/release/tunnel-client --help
+        file ./target/x86_64-unknown-linux-musl/release/tunnel-server
+        file ./target/x86_64-unknown-linux-musl/release/tunnel-client
+    
+    - name: Strip static binaries
+      run: |
+        strip target/x86_64-unknown-linux-musl/release/tunnel-server
+        strip target/x86_64-unknown-linux-musl/release/tunnel-client
     
     - name: Upload static binaries
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: linux-static-binaries
         path: |
           target/x86_64-unknown-linux-musl/release/tunnel-server
           target/x86_64-unknown-linux-musl/release/tunnel-client
+        retention-days: 30
+
+  create-release-info:
+    runs-on: ubuntu-latest
+    needs: [build-linux, build-static]
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Create release info
+      run: |
+        echo "# SSH Tunnel Server - Linux Binaries" > release-info.md
+        echo "" >> release-info.md
+        echo "## Build Information" >> release-info.md
+        echo "- **Build Date**: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> release-info.md
+        echo "- **Git Commit**: ${GITHUB_SHA:0:8}" >> release-info.md
+        echo "- **Build Trigger**: ${{ github.event_name }}" >> release-info.md
+        echo "" >> release-info.md
+        echo "## Binary Files" >> release-info.md
+        echo "- **linux-binaries**: Dynamic linked (requires glibc)" >> release-info.md
+        echo "- **linux-static-binaries**: Static linked (standalone)" >> release-info.md
+        echo "" >> release-info.md
+        echo "## Installation" >> release-info.md
+        echo "\`\`\`bash" >> release-info.md
+        echo "# Download and install" >> release-info.md
+        echo "chmod +x tunnel-server tunnel-client" >> release-info.md
+        echo "sudo mv tunnel-server tunnel-client /usr/local/bin/" >> release-info.md
+        echo "\`\`\`" >> release-info.md
+    
+    - name: Upload release info
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-info
+        path: release-info.md
         retention-days: 30
