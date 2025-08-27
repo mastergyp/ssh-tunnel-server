@@ -100,7 +100,7 @@ impl SshTunnel {
     
     async fn establish_connection(&self) -> Result<Child, TunnelError> {
         let ssh_cmd = format!(
-            "ssh -o ServerAliveInterval={} -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=no -i {} -p {} {}@{} -N -L {}:127.0.0.1:{}",
+            "ssh -o ServerAliveInterval={} -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=no -i {} -p {} {}@{} -N -L 0.0.0.0:{}:127.0.0.1:{}",
             self.config.keepalive_interval_secs,
             self.config.server_ssh_key.display(),
             self.tunnel_info.ssh_port,
